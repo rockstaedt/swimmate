@@ -289,7 +289,8 @@ func TestIntegrationSummarize(t *testing.T) {
 		assert.NoError(t, err)
 	}
 
-	summary := swimModel.Summarize(userID)
+	summary, err := swimModel.Summarize(userID)
+	assert.NoError(t, err)
 
 	t.Run("total aggregations", func(t *testing.T) {
 		expectedTotal := 1000 + 1500 + 2000 + 1200 + 800
@@ -388,11 +389,13 @@ func TestIntegrationMultipleUsers(t *testing.T) {
 	assert.Equal(t, 2000, user2Swims[0].DistanceM)
 
 	// Verify summaries are isolated
-	summary1 := swimModel.Summarize(user1ID)
+	summary1, err := swimModel.Summarize(user1ID)
+	assert.NoError(t, err)
 	assert.Equal(t, 1000, summary1.TotalDistance)
 	assert.Equal(t, 1, summary1.TotalCount)
 
-	summary2 := swimModel.Summarize(user2ID)
+	summary2, err := swimModel.Summarize(user2ID)
+	assert.NoError(t, err)
 	assert.Equal(t, 2000, summary2.TotalDistance)
 	assert.Equal(t, 1, summary2.TotalCount)
 }

@@ -53,7 +53,7 @@ type SwimModel interface {
 	Insert(date time.Time, distanceM int, assessment int, userId int) error
 	Update(id int, userId int, date time.Time, distanceM int, assessment int) error
 	Delete(id int, userId int) error
-	Summarize(userId int) *SwimSummary
+	Summarize(userId int) (*SwimSummary, error)
 }
 
 type swimModel struct {
@@ -133,12 +133,12 @@ func (sw *swimModel) GetAll(userId int) ([]*Swim, error) {
 	return swims, nil
 }
 
-func (sw *swimModel) Summarize(userId int) *SwimSummary {
+func (sw *swimModel) Summarize(userId int) (*SwimSummary, error) {
 	summary := &SwimSummary{YearMap: make(map[int]YearMap)}
 
 	swims, err := sw.GetAll(userId)
 	if err != nil {
-		return summary
+		return nil, err
 	}
 
 	for _, swim := range swims {
@@ -161,7 +161,7 @@ func (sw *swimModel) Summarize(userId int) *SwimSummary {
 		summary.MaxActivityCount = 10
 	}
 
-	return summary
+	return summary, nil
 }
 
 func (sw *swimModel) GetPaginated(userId int, limit int, offset int, sort string, direction string) ([]*Swim, error) {

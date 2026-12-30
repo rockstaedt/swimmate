@@ -47,16 +47,26 @@ func TestHome(t *testing.T) {
 			name: "successful home page render",
 			path: "/",
 			setupMock: func(m *testutils.MockSwimModel) {
-				m.SummarizeFunc = func(userId int) *models.SwimSummary {
+				m.SummarizeFunc = func(userId int) (*models.SwimSummary, error) {
 					return &models.SwimSummary{
 						TotalDistance: 5000,
 						TotalCount:    10,
 						YearMap:       make(map[int]models.YearMap),
-					}
+					}, nil
 				}
 			},
 			expectedStatus: http.StatusOK,
 			shouldCall404:  false,
+		},
+		{
+			name: "summary error returns 500",
+			path: "/",
+			setupMock: func(m *testutils.MockSwimModel) {
+				m.SummarizeFunc = func(userId int) (*models.SwimSummary, error) {
+					return nil, errors.New("database error")
+				}
+			},
+			expectedStatus: http.StatusInternalServerError,
 		},
 		{
 			name:           "wrong path returns 404",
@@ -324,8 +334,8 @@ func TestYearlyFigures(t *testing.T) {
 			queryParam: "",
 			wantYear:   strconv.Itoa(time.Now().Year()),
 			setupMock: func(m *testutils.MockSwimModel) {
-				m.SummarizeFunc = func(userId int) *models.SwimSummary {
-					return &models.SwimSummary{YearMap: make(map[int]models.YearMap)}
+				m.SummarizeFunc = func(userId int) (*models.SwimSummary, error) {
+					return &models.SwimSummary{YearMap: make(map[int]models.YearMap)}, nil
 				}
 			},
 		},
@@ -334,8 +344,8 @@ func TestYearlyFigures(t *testing.T) {
 			queryParam: "?year=2023",
 			wantYear:   "2023",
 			setupMock: func(m *testutils.MockSwimModel) {
-				m.SummarizeFunc = func(userId int) *models.SwimSummary {
-					return &models.SwimSummary{YearMap: make(map[int]models.YearMap)}
+				m.SummarizeFunc = func(userId int) (*models.SwimSummary, error) {
+					return &models.SwimSummary{YearMap: make(map[int]models.YearMap)}, nil
 				}
 			},
 		},
@@ -1235,4 +1245,24 @@ func TestDeleteSwim(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestYearlyFiguresSummaryError(t *testing.T) {
+	app := newTestApplication()
+	app.swims = &testutils.MockSwimModel{
+		SummarizeFunc: func(userId int) (*models.SwimSummary, error) {
+			return nil, errors.New("database error")
+		},
+	}
+	app.templateCache["yearly-figures.tmpl"] = createTestTemplate("base", `{{define "base"}}Yearly{{end}}`)
+
+	rr := httptest.NewRecorder()
+	r := httptest.NewRequest(http.MethodGet, "/yearly-figures", nil)
+	ctx, _ := app.sessionManager.Load(r.Context(), "")
+	app.sessionManager.Put(ctx, "authenticatedUserID", 1)
+	r = r.WithContext(ctx)
+
+	app.yearlyFigures(rr, r)
+
+	assert.Equal(t, http.StatusInternalServerError, rr.Code)
 }

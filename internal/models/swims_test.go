@@ -732,6 +732,7 @@ func TestSwimModelSummarize(t *testing.T) {
 		userId          int
 		setupMock       func(mock sqlmock.Sqlmock)
 		expectedSummary *SwimSummary
+		expectErr       bool
 	}{
 		{
 			name:   "empty dataset",
@@ -938,22 +939,14 @@ func TestSwimModelSummarize(t *testing.T) {
 			},
 		},
 		{
-			name:   "database error returns empty summary",
+			name:   "database error is returned",
 			userId: 1,
 			setupMock: func(mock sqlmock.Sqlmock) {
 				mock.ExpectQuery("SELECT id, date, distance_m, assessment FROM swims WHERE user_id = \\$1 ORDER BY date ASC").
 					WithArgs(1).
 					WillReturnError(errors.New("database error"))
 			},
-			expectedSummary: &SwimSummary{
-				TotalDistance:   0,
-				TotalCount:      0,
-				MonthlyDistance: 0,
-				MonthlyCount:    0,
-				WeeklyDistance:  0,
-				WeeklyCount:     0,
-				YearMap:         make(map[int]YearMap),
-			},
+			expectErr: true,
 		},
 	}
 
@@ -968,7 +961,13 @@ func TestSwimModelSummarize(t *testing.T) {
 			tt.setupMock(mock)
 
 			model := NewSwimModel(db)
-			summary := model.Summarize(tt.userId)
+			summary, err := model.Summarize(tt.userId)
+			if tt.expectErr {
+				assert.Error(t, err)
+				assert.Nil(t, summary)
+				return
+			}
+			assert.NoError(t, err)
 
 			assert.Equal(t, tt.expectedSummary.TotalDistance, summary.TotalDistance)
 			assert.Equal(t, tt.expectedSummary.TotalCount, summary.TotalCount)

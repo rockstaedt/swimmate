@@ -46,7 +46,13 @@ func (app *application) home(w http.ResponseWriter, r *http.Request) {
 
 	userId := app.sessionManager.GetInt(r.Context(), "authenticatedUserID")
 
-	app.render(w, r, http.StatusOK, "home.tmpl", app.newTemplateData(r, app.swims.Summarize(userId)))
+	summary, err := app.swims.Summarize(userId)
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+
+	app.render(w, r, http.StatusOK, "home.tmpl", app.newTemplateData(r, summary))
 }
 
 func (app *application) login(w http.ResponseWriter, r *http.Request) {
@@ -102,7 +108,11 @@ func (app *application) logout(w http.ResponseWriter, r *http.Request) {
 func (app *application) yearlyFigures(w http.ResponseWriter, r *http.Request) {
 	year := parseYear(r.URL.Query().Get("year"), time.Now().Year())
 
-	summary := app.swims.Summarize(app.sessionManager.GetInt(r.Context(), "authenticatedUserID"))
+	summary, err := app.swims.Summarize(app.sessionManager.GetInt(r.Context(), "authenticatedUserID"))
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
 	data := struct {
 		Summary *models.SwimSummary
 		Year    int
