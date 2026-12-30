@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"flag"
+	"fmt"
 	"github.com/alexedwards/scs/postgresstore"
 	"github.com/alexedwards/scs/v2"
 	"github.com/rockstaedt/swimmate/internal/models"
@@ -11,12 +12,16 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	_ "github.com/lib/pq"
 )
 
 var version string
+
+const shutdownTimeout = 10 * time.Second
 
 type application struct {
 	logger         *slog.Logger
@@ -30,20 +35,32 @@ type application struct {
 
 func main() {
 	secureCookie := flag.Bool("secure-cookie", true, "only send the session cookie over HTTPS")
+	logLevel := flag.String("log-level", "info", "minimum log level: debug, info, warn or error")
 	flag.Parse()
 
-	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	var level slog.Level
+	if err := level.UnmarshalText([]byte(*logLevel)); err != nil {
+		fmt.Fprintf(os.Stderr, "invalid -log-level %q: %v\n", *logLevel, err)
+		os.Exit(2)
+	}
 
-	templateCache, err := newTemplateCache()
-	if err != nil {
+	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: level}))
+
+	if err := run(logger, *secureCookie); err != nil {
 		logger.Error(err.Error())
 		os.Exit(1)
+	}
+}
+
+func run(logger *slog.Logger, secureCookie bool) error {
+	templateCache, err := newTemplateCache()
+	if err != nil {
+		return err
 	}
 
 	db, err := openDB()
 	if err != nil {
-		logger.Error(err.Error())
-		os.Exit(1)
+		return err
 	}
 	defer func() {
 		if err := db.Close(); err != nil {
@@ -65,7 +82,7 @@ func main() {
 	sessionManager := scs.New()
 	sessionManager.Store = postgresstore.New(db)
 	sessionManager.Lifetime = 12 * time.Hour
-	sessionManager.Cookie.Secure = *secureCookie
+	sessionManager.Cookie.Secure = secureCookie
 	sessionManager.Cookie.SameSite = http.SameSiteLaxMode
 
 	app.sessionManager = sessionManager
@@ -80,11 +97,39 @@ func main() {
 		WriteTimeout: 10 * time.Second,
 	}
 
-	logger.Info("starting server", "port", port)
+	// systemd sends SIGTERM on restart.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
-	err = srv.ListenAndServe()
-	logger.Error(err.Error())
-	os.Exit(1)
+	return serve(ctx, srv, logger)
+}
+
+// serve runs the server until ctx is done, then lets in-flight requests
+// finish before it returns.
+func serve(ctx context.Context, srv *http.Server, logger *slog.Logger) error {
+	serverErr := make(chan error, 1)
+	go func() {
+		logger.Info("starting server", "addr", srv.Addr)
+		serverErr <- srv.ListenAndServe()
+	}()
+
+	select {
+	case err := <-serverErr:
+		return err
+	case <-ctx.Done():
+	}
+
+	logger.Info("shutting down server")
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		return err
+	}
+
+	logger.Info("server stopped")
+	return nil
 }
 
 func openDB() (*sql.DB, error) {
