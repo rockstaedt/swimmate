@@ -85,14 +85,15 @@ Available flags: `-username` (required), `-password`, `-first-name`, `-last-name
 
 1. **Application Context** (`cmd/web/main.go`):
     - Central `application` struct holds logger, database models, template cache, session manager, and version
-    - Server runs on port 8998
+    - Server runs on port 8998 and shuts down gracefully on SIGINT/SIGTERM
     - Database connection string from `DB_DSN` environment variable
+    - Flags: `-secure-cookie` (default `true`; `.air.toml` sets `false` for local HTTP), `-log-level` (default `info`)
 
 2. **Routing** (`cmd/web/routes.go`):
     - Uses `httprouter` for routing
     - Three middleware chains:
         - `standard`: All requests (panic recovery, logging, security headers)
-        - `dynamic`: Session management
+        - `dynamic`: CSRF protection (`http.CrossOriginProtection`) and session management
         - `protected`: Requires authentication
     - Static files served from embedded `ui.Files` filesystem
 
@@ -110,8 +111,8 @@ Available flags: `-username` (required), `-password`, `-first-name`, `-last-name
     - Templates compiled into binary via embed
 
 5. **Middleware** (`cmd/web/middleware.go`):
-    - `secureHeaders`: Sets security headers (CSP, X-Frame-Options, etc.)
-    - `logRequest`: Logs all incoming requests with slog
+    - `secureHeaders`: Sets security headers (CSP, HSTS, X-Frame-Options, etc.)
+    - `logRequest`: Logs requests with slog (static files at debug level), using the client IP from Caddy's `X-Forwarded-For`
     - `recoverPanic`: Panic recovery
     - `requireAuthentication`: Redirects to login if not authenticated
 
@@ -120,6 +121,7 @@ Available flags: `-username` (required), `-password`, `-first-name`, `-last-name
 1. **Authentication Flow:**
     - Login form at `/login`
     - POST to `/authenticate` validates credentials against PostgreSQL
+    - After 5 failed logins within 15 minutes, a client IP gets 429 responses (`cmd/web/ratelimit.go`)
     - Session stored in PostgreSQL via `scs` session manager
     - Protected routes check `authenticatedUserID` in session
 
@@ -130,7 +132,7 @@ Available flags: `-username` (required), `-password`, `-first-name`, `-last-name
     - `/yearly-figures` shows year/month breakdown
     - `/swim` GET/POST for creating new swim entries
 
-3. **Database Schema:**
+3. **Database Schema** (`db/schema.sql`, idempotent; integration tests apply the same file):
     - `swims` table: id, date, distance_m, assessment, user_id
     - `users` table: id, first_name, last_name, username, email, password, date_joined, last_login
     - Session data stored via `scs` in dedicated session table
@@ -171,6 +173,9 @@ The GitHub Actions workflow (`.github/workflows/cicd.yml`) runs on pushes to mai
 - Application version injected at build time via ldflags: `-X main.version=<version>`
 - All templates must be in `ui/html/` to be embedded in binary
 - Static assets served from `/static/` route map to `ui/static/` directory
+- The CSP forbids inline scripts, inline `style` attributes and third-party hosts: put JavaScript in
+  `ui/static/js/app.js`, pass values to CSS through `data-*` attributes, and bundle fonts/icons under `ui/static/vendor/`
+- Invalid swim forms are re-rendered with status 422; `app.js` tells htmx to swap 422 responses
 
 ## Version control
 

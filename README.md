@@ -61,8 +61,11 @@ Set the `DB_DSN` to your PostgreSQL instance (example for the compose stack):
 
 ```bash
 export DB_DSN="postgres://swimmate:swimmate@localhost:5432/swimmate?sslmode=disable"
-go run ./cmd/web
+go run ./cmd/web -secure-cookie=false
 ```
+
+`-secure-cookie=false` lets the session cookie work over plain HTTP; production keeps the default (`true`).
+To set up an empty database, apply the schema first: `psql "$DB_DSN" -f db/schema.sql`.
 
 The binary injects the application version through `-ldflags "-X main.version=<version>"` when building for production,
 otherwise it defaults to `development`.
@@ -107,7 +110,10 @@ and deployment to the production host.
 
 - `DB_DSN`: PostgreSQL connection string (required). Example:
   `postgres://swimmate:swimmate@localhost:5432/swimmate?sslmode=disable`
+- `-secure-cookie`: send the session cookie only over HTTPS (default `true`)
+- `-log-level`: `debug`, `info` (default), `warn` or `error`
 - Sessions expire after 12 hours and are stored in PostgreSQL via `scs/v2`
+- Database schema: `db/schema.sql`
 - Static assets are served from `/static/` mapped to `ui/static`
 
 ## Contributing
