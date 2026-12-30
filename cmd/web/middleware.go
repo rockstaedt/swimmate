@@ -11,6 +11,8 @@ func secureHeaders(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "deny")
 		w.Header().Set("X-XSS-Protection", "0")
+		// Browsers only honor HSTS over HTTPS, so this is harmless locally.
+		w.Header().Set("Strict-Transport-Security", "max-age=31536000")
 
 		next.ServeHTTP(w, r)
 	})

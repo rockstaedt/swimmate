@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"flag"
 	"github.com/alexedwards/scs/postgresstore"
 	"github.com/alexedwards/scs/v2"
 	"github.com/rockstaedt/swimmate/internal/models"
@@ -28,6 +29,9 @@ type application struct {
 }
 
 func main() {
+	secureCookie := flag.Bool("secure-cookie", true, "only send the session cookie over HTTPS")
+	flag.Parse()
+
 	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelDebug}))
 
 	templateCache, err := newTemplateCache()
@@ -61,6 +65,8 @@ func main() {
 	sessionManager := scs.New()
 	sessionManager.Store = postgresstore.New(db)
 	sessionManager.Lifetime = 12 * time.Hour
+	sessionManager.Cookie.Secure = *secureCookie
+	sessionManager.Cookie.SameSite = http.SameSiteLaxMode
 
 	app.sessionManager = sessionManager
 

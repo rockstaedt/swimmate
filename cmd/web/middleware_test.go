@@ -17,10 +17,11 @@ func TestSecureHeaders(t *testing.T) {
 		{
 			name: "all security headers set",
 			expectedHeaders: map[string]string{
-				"Referrer-Policy":        "origin-when-cross-origin",
-				"X-Content-Type-Options": "nosniff",
-				"X-Frame-Options":        "deny",
-				"X-XSS-Protection":       "0",
+				"Referrer-Policy":           "origin-when-cross-origin",
+				"X-Content-Type-Options":    "nosniff",
+				"X-Frame-Options":           "deny",
+				"X-XSS-Protection":          "0",
+				"Strict-Transport-Security": "max-age=31536000",
 			},
 		},
 	}
