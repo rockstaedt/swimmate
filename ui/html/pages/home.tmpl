@@ -53,11 +53,11 @@
                             <div class="bar-area">
                                 {{if gt $maxCumulative 0}}
                                     <div class="bar cumulative"
-                                         style="--value: {{$cumulative}}; --max: {{$maxCumulative}}"
+                                         data-value="{{$cumulative}}" data-max="{{$maxCumulative}}"
                                          title="{{$cumulative | numberFormat}}m">
                                     </div>
                                 {{else}}
-                                    <div class="bar cumulative" style="--value: 0; --max: 1"></div>
+                                    <div class="bar cumulative" data-value="0" data-max="1"></div>
                                 {{end}}
                             </div>
                             <span class="cumulative-value">{{if gt $cumulative 999}}{{printf "%dk" (div $cumulative 1000)}}{{else if gt $cumulative 0}}{{$cumulative}}{{end}}</span>
@@ -74,7 +74,7 @@
                     <div class="bar-label">This Week</div>
                     <div class="bar-wrapper">
                         <div class="bar weekly"
-                             style="--value: {{ .Data.WeeklyCount }}; --max: {{ .Data.MaxActivityCount }}"></div>
+                             data-value="{{ .Data.WeeklyCount }}" data-max="{{ .Data.MaxActivityCount }}"></div>
                         <span class="bar-value">{{ .Data.WeeklyCount }}</span>
                     </div>
                 </div>
@@ -82,7 +82,7 @@
                     <div class="bar-label">This Month</div>
                     <div class="bar-wrapper">
                         <div class="bar monthly"
-                             style="--value: {{ .Data.MonthlyCount }}; --max: {{ .Data.MaxActivityCount }}"></div>
+                             data-value="{{ .Data.MonthlyCount }}" data-max="{{ .Data.MaxActivityCount }}"></div>
                         <span class="bar-value">{{ .Data.MonthlyCount }}</span>
                     </div>
                 </div>
