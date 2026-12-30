@@ -72,9 +72,19 @@ func (app *application) authenticate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	ip := clientIP(r)
+	if app.loginLimiter.Blocked(ip) {
+		app.logger.Warn("login blocked after too many failed attempts", "ip", ip)
+		app.sessionManager.Put(r.Context(), "flashText", "Too many failed login attempts. Please try again later.")
+		app.sessionManager.Put(r.Context(), "flashType", "flash-error")
+		app.render(w, r, http.StatusTooManyRequests, "login.tmpl", app.newTemplateData(r, nil))
+		return
+	}
+
 	id, err := app.users.Authenticate(r.PostForm.Get("username"), r.PostForm.Get("password"))
 	if err != nil {
 		if errors.Is(err, models.ErrInvalidCredentials) {
+			app.loginLimiter.Fail(ip)
 			app.sessionManager.Put(r.Context(), "flashText", "Invalid credentials.")
 			app.sessionManager.Put(r.Context(), "flashType", "flash-error")
 			app.render(w, r, http.StatusOK, "login.tmpl", app.newTemplateData(r, nil))
@@ -84,6 +94,8 @@ func (app *application) authenticate(w http.ResponseWriter, r *http.Request) {
 		app.serverError(w, r, err)
 		return
 	}
+
+	app.loginLimiter.Reset(ip)
 
 	err = app.sessionManager.RenewToken(r.Context())
 	if err != nil {

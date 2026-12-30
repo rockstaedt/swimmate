@@ -27,6 +27,7 @@ func newTestApplication() *application {
 		sessionManager: testutils.NewTestSessionManager(),
 		templateCache:  make(map[string]*template.Template),
 		version:        "test",
+		loginLimiter:   newLoginLimiter(maxFailedLogins, failedLoginsWindow),
 	}
 }
 

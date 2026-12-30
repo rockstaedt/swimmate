@@ -24,6 +24,7 @@ type application struct {
 	templateCache  map[string]*template.Template
 	version        string
 	sessionManager *scs.SessionManager
+	loginLimiter   *loginLimiter
 }
 
 func main() {
@@ -54,6 +55,7 @@ func main() {
 		version:       version,
 		swims:         models.NewSwimModel(db),
 		users:         models.NewUserModel(db),
+		loginLimiter:  newLoginLimiter(maxFailedLogins, failedLoginsWindow),
 	}
 
 	sessionManager := scs.New()
