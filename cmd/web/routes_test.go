@@ -265,7 +265,7 @@ func TestRoutes_HTTPMethodEnforcement(t *testing.T) {
 			method:          http.MethodPost,
 			path:            "/swim",
 			authenticated:   true,
-			expectedStatus:  http.StatusBadRequest,
+			expectedStatus:  http.StatusUnprocessableEntity,
 			shouldBeAllowed: true,
 		},
 		{
@@ -289,7 +289,7 @@ func TestRoutes_HTTPMethodEnforcement(t *testing.T) {
 			method:          http.MethodPost,
 			path:            "/swims/edit/1",
 			authenticated:   true,
-			expectedStatus:  http.StatusBadRequest,
+			expectedStatus:  http.StatusUnprocessableEntity,
 			shouldBeAllowed: true,
 		},
 		{
@@ -297,7 +297,7 @@ func TestRoutes_HTTPMethodEnforcement(t *testing.T) {
 			method:          http.MethodPut,
 			path:            "/swims/edit/1",
 			authenticated:   true,
-			expectedStatus:  http.StatusBadRequest,
+			expectedStatus:  http.StatusUnprocessableEntity,
 			shouldBeAllowed: true,
 		},
 		{
@@ -422,6 +422,64 @@ func TestRoutes_NotFoundHandler(t *testing.T) {
 			handler.ServeHTTP(rr, r)
 
 			assert.Equal(t, http.StatusNotFound, rr.Code)
+		})
+	}
+}
+
+func TestRoutes_CrossOriginProtection(t *testing.T) {
+	app := newTestApplication()
+	handler := app.routes()
+
+	tests := []struct {
+		name           string
+		method         string
+		headers        map[string]string
+		expectedStatus int
+	}{
+		{
+			name:           "cross-site POST is rejected",
+			method:         http.MethodPost,
+			headers:        map[string]string{"Sec-Fetch-Site": "cross-site"},
+			expectedStatus: http.StatusForbidden,
+		},
+		{
+			name:           "foreign Origin POST is rejected",
+			method:         http.MethodPost,
+			headers:        map[string]string{"Origin": "https://evil.example"},
+			expectedStatus: http.StatusForbidden,
+		},
+		{
+			name:           "same-origin POST is allowed",
+			method:         http.MethodPost,
+			headers:        map[string]string{"Sec-Fetch-Site": "same-origin"},
+			expectedStatus: http.StatusSeeOther,
+		},
+		{
+			name:           "cross-site GET is allowed",
+			method:         http.MethodGet,
+			headers:        map[string]string{"Sec-Fetch-Site": "cross-site"},
+			expectedStatus: http.StatusOK,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			app.templateCache["login.tmpl"] = createTestTemplate("base", `{{define "base"}}Login{{end}}`)
+
+			path := "/logout"
+			if tt.method == http.MethodGet {
+				path = "/login"
+			}
+
+			rr := httptest.NewRecorder()
+			r := httptest.NewRequest(tt.method, path, nil)
+			for k, v := range tt.headers {
+				r.Header.Set(k, v)
+			}
+
+			handler.ServeHTTP(rr, r)
+
+			assert.Equal(t, tt.expectedStatus, rr.Code)
 		})
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -80,36 +81,20 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
+// createSchema applies db/schema.sql, the same file used to set up a real
+// database. It runs twice to check that the schema is idempotent.
 func createSchema(db *sql.DB) error {
-	schema := `
-		CREATE SEQUENCE IF NOT EXISTS auth_user_id_seq;
-		CREATE SEQUENCE IF NOT EXISTS tracks_track_id_seq;
+	schema, err := os.ReadFile(filepath.Join("..", "..", "db", "schema.sql"))
+	if err != nil {
+		return err
+	}
 
-		CREATE TABLE IF NOT EXISTS users (
-			id integer PRIMARY KEY DEFAULT nextval('auth_user_id_seq'),
-			password character varying(128) NOT NULL,
-			last_login timestamp with time zone,
-			username character varying(150) NOT NULL UNIQUE,
-			first_name character varying(150) NOT NULL,
-			last_name character varying(150) NOT NULL,
-			email character varying(254) NOT NULL,
-			date_joined timestamp with time zone NOT NULL
-		);
-
-		CREATE TABLE IF NOT EXISTS swims (
-			id bigint PRIMARY KEY DEFAULT nextval('tracks_track_id_seq'),
-			date date NOT NULL,
-			distance_m integer NOT NULL,
-			assessment integer NOT NULL,
-			user_id integer NOT NULL REFERENCES users(id)
-		);
-
-		CREATE INDEX IF NOT EXISTS idx_swims_user_id ON swims(user_id);
-		CREATE INDEX IF NOT EXISTS idx_swims_date ON swims(date);
-	`
-
-	_, err := db.Exec(schema)
-	return err
+	for i := 0; i < 2; i++ {
+		if _, err := db.Exec(string(schema)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func cleanupTables(t *testing.T) {
@@ -289,7 +274,8 @@ func TestIntegrationSummarize(t *testing.T) {
 		assert.NoError(t, err)
 	}
 
-	summary := swimModel.Summarize(userID)
+	summary, err := swimModel.Summarize(userID)
+	assert.NoError(t, err)
 
 	t.Run("total aggregations", func(t *testing.T) {
 		expectedTotal := 1000 + 1500 + 2000 + 1200 + 800
@@ -388,11 +374,13 @@ func TestIntegrationMultipleUsers(t *testing.T) {
 	assert.Equal(t, 2000, user2Swims[0].DistanceM)
 
 	// Verify summaries are isolated
-	summary1 := swimModel.Summarize(user1ID)
+	summary1, err := swimModel.Summarize(user1ID)
+	assert.NoError(t, err)
 	assert.Equal(t, 1000, summary1.TotalDistance)
 	assert.Equal(t, 1, summary1.TotalCount)
 
-	summary2 := swimModel.Summarize(user2ID)
+	summary2, err := swimModel.Summarize(user2ID)
+	assert.NoError(t, err)
 	assert.Equal(t, 2000, summary2.TotalDistance)
 	assert.Equal(t, 1, summary2.TotalCount)
 }

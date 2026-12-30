@@ -15,7 +15,7 @@ type MockSwimModel struct {
 	InsertFunc       func(date time.Time, distanceM int, assessment int, userId int) error
 	UpdateFunc       func(id int, userId int, date time.Time, distanceM int, assessment int) error
 	DeleteFunc       func(id int, userId int) error
-	SummarizeFunc    func(userId int) *models.SwimSummary
+	SummarizeFunc    func(userId int) (*models.SwimSummary, error)
 }
 
 func (m *MockSwimModel) Get() (*models.Swim, error) {
@@ -67,13 +67,13 @@ func (m *MockSwimModel) Delete(id int, userId int) error {
 	return nil
 }
 
-func (m *MockSwimModel) Summarize(userId int) *models.SwimSummary {
+func (m *MockSwimModel) Summarize(userId int) (*models.SwimSummary, error) {
 	if m.SummarizeFunc != nil {
 		return m.SummarizeFunc(userId)
 	}
 	return &models.SwimSummary{
 		YearMap: make(map[int]models.YearMap),
-	}
+	}, nil
 }
 
 // MockUserModel is a mock implementation of models.UserModel for testing

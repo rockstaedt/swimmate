@@ -1156,6 +1156,15 @@ button {
             -moz-appearance: textfield;
             color-scheme: dark;
         }
+
+        [aria-invalid="true"] {
+            border-color: var(--color-error);
+        }
+
+        .field-error {
+            font-size: 1.4rem;
+            color: var(--color-error);
+        }
     }
 
     button {

@@ -4,8 +4,7 @@
     {{if $swim}}
         {{$editURL := printf "/swims/edit/%d?sort=%s&direction=%s" $swim.Id $root.Data.Sort $root.Data.Direction}}
         <tr class="swim-row"
-            onclick="window.location.href='{{$editURL}}'"
-            onkeydown="if (event.key === 'Enter') { event.preventDefault(); window.location.href='{{$editURL}}'; } else if (event.key === ' ' && event.target === document.activeElement) { event.preventDefault(); window.location.href='{{$editURL}}'; }"
+            data-href="{{$editURL}}"
             role="button"
             tabindex="0"
             aria-label="Edit swim from {{$swim.Date.Format "2006-01-02"}}">
@@ -13,10 +12,10 @@
             <td>{{$swim.DistanceM | numberFormat}} m</td>
             <td>
                 {{range $i := seq (add $swim.Assessment 1)}}
-                    <i class="fas fa-star"></i>
+                    <i aria-hidden="true" class="fas fa-star"></i>
                 {{end}}
                 {{range $i := seq (emptyStars $swim.Assessment)}}
-                    <i class="far fa-star"></i>
+                    <i aria-hidden="true" class="far fa-star"></i>
                 {{end}}
             </td>
         </tr>

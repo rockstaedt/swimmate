@@ -18,7 +18,10 @@ func (app *application) routes() http.Handler {
 	fileServer := http.FileServer(http.FS(ui.Files))
 	router.Handler(http.MethodGet, "/static/*filepath", fileServer)
 
-	dynamic := alice.New(app.sessionManager.LoadAndSave)
+	// Reject cross-origin form posts and htmx requests (CSRF) based on
+	// the browser's Sec-Fetch-Site and Origin headers.
+	csrf := http.NewCrossOriginProtection()
+	dynamic := alice.New(csrf.Handler, app.sessionManager.LoadAndSave)
 
 	router.Handler(http.MethodGet, "/login", dynamic.ThenFunc(app.login))
 	router.Handler(http.MethodPost, "/authenticate", dynamic.ThenFunc(app.authenticate))

@@ -1,0 +1,32 @@
+{{define "swim-form-fields"}}
+    <div class="form-row">
+        <div class="form-group">
+            <label for="date">Date</label>
+            <input type="date" name="date" id="date" required value="{{.Date}}"
+                   {{with .FieldErrors.date}}aria-invalid="true" aria-describedby="date-error"{{end}}>
+            {{with .FieldErrors.date}}<span class="field-error" id="date-error">{{.}}</span>{{end}}
+        </div>
+        <div class="form-group">
+            <label for="distance_m">Distance (m)</label>
+            <input type="number"
+                   name="distance_m"
+                   id="distance_m"
+                   min="1"
+                   required
+                   placeholder="e.g. 1500"
+                   value="{{.DistanceM}}"
+                   {{with .FieldErrors.distance_m}}aria-invalid="true" aria-describedby="distance_m-error"{{end}}>
+            {{with .FieldErrors.distance_m}}<span class="field-error" id="distance_m-error">{{.}}</span>{{end}}
+        </div>
+    </div>
+    <div class="form-group">
+        <label for="assessment">Assessment</label>
+        <select id="assessment" name="assessment"
+                {{with .FieldErrors.assessment}}aria-invalid="true" aria-describedby="assessment-error"{{end}}>
+            <option value="2" {{if eq .Assessment "2"}}selected{{end}}>Good</option>
+            <option value="1" {{if eq .Assessment "1"}}selected{{end}}>Neutral</option>
+            <option value="0" {{if eq .Assessment "0"}}selected{{end}}>Bad</option>
+        </select>
+        {{with .FieldErrors.assessment}}<span class="field-error" id="assessment-error">{{.}}</span>{{end}}
+    </div>
+{{end}}

@@ -4,5 +4,7 @@ debug = true
 [build]
   cmd = "go build -o /swimmate ./cmd/web"
   bin = "/swimmate"
+  # Local development runs over plain HTTP.
+  args_bin = ["-secure-cookie=false"]
   include_ext = ["go", "tmpl", "html", "css", "js"]
   watch = ["cmd/web/**/*", "internal/**/*", "ui/**/*"]

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -26,6 +27,7 @@ func newTestApplication() *application {
 		sessionManager: testutils.NewTestSessionManager(),
 		templateCache:  make(map[string]*template.Template),
 		version:        "test",
+		loginLimiter:   newLoginLimiter(maxFailedLogins, failedLoginsWindow),
 	}
 }
 
@@ -46,16 +48,26 @@ func TestHome(t *testing.T) {
 			name: "successful home page render",
 			path: "/",
 			setupMock: func(m *testutils.MockSwimModel) {
-				m.SummarizeFunc = func(userId int) *models.SwimSummary {
+				m.SummarizeFunc = func(userId int) (*models.SwimSummary, error) {
 					return &models.SwimSummary{
 						TotalDistance: 5000,
 						TotalCount:    10,
 						YearMap:       make(map[int]models.YearMap),
-					}
+					}, nil
 				}
 			},
 			expectedStatus: http.StatusOK,
 			shouldCall404:  false,
+		},
+		{
+			name: "summary error returns 500",
+			path: "/",
+			setupMock: func(m *testutils.MockSwimModel) {
+				m.SummarizeFunc = func(userId int) (*models.SwimSummary, error) {
+					return nil, errors.New("database error")
+				}
+			},
+			expectedStatus: http.StatusInternalServerError,
 		},
 		{
 			name:           "wrong path returns 404",
@@ -291,29 +303,58 @@ func TestLogout(t *testing.T) {
 	}
 }
 
+func TestParseYear(t *testing.T) {
+	tests := []struct {
+		value string
+		want  int
+	}{
+		{"", 2026},
+		{"2023", 2023},
+		{"abc", 2026},
+		{"0", 2026},
+		{"-5", 2026},
+		{"10000", 2026},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.value, func(t *testing.T) {
+			assert.Equal(t, tt.want, parseYear(tt.value, 2026))
+		})
+	}
+}
+
 func TestYearlyFigures(t *testing.T) {
 	tests := []struct {
 		name       string
 		queryParam string
+		wantYear   string
 		setupMock  func(*testutils.MockSwimModel)
 	}{
 		{
 			name:       "current year",
 			queryParam: "",
+			wantYear:   strconv.Itoa(time.Now().Year()),
 			setupMock: func(m *testutils.MockSwimModel) {
-				m.SummarizeFunc = func(userId int) *models.SwimSummary {
-					return &models.SwimSummary{YearMap: make(map[int]models.YearMap)}
+				m.SummarizeFunc = func(userId int) (*models.SwimSummary, error) {
+					return &models.SwimSummary{YearMap: make(map[int]models.YearMap)}, nil
 				}
 			},
 		},
 		{
 			name:       "specific year",
 			queryParam: "?year=2023",
+			wantYear:   "2023",
 			setupMock: func(m *testutils.MockSwimModel) {
-				m.SummarizeFunc = func(userId int) *models.SwimSummary {
-					return &models.SwimSummary{YearMap: make(map[int]models.YearMap)}
+				m.SummarizeFunc = func(userId int) (*models.SwimSummary, error) {
+					return &models.SwimSummary{YearMap: make(map[int]models.YearMap)}, nil
 				}
 			},
+		},
+		{
+			name:       "invalid year falls back to current year",
+			queryParam: "?year=abc",
+			wantYear:   strconv.Itoa(time.Now().Year()),
+			setupMock:  func(m *testutils.MockSwimModel) {},
 		},
 	}
 
@@ -324,7 +365,7 @@ func TestYearlyFigures(t *testing.T) {
 			tt.setupMock(mockSwims)
 			app.swims = mockSwims
 
-			app.templateCache["yearly-figures.tmpl"] = createTestTemplate("base", `{{define "base"}}Yearly{{end}}`)
+			app.templateCache["yearly-figures.tmpl"] = createTestTemplate("base", `{{define "base"}}Yearly {{.Data.Year}}{{end}}`)
 
 			rr := httptest.NewRecorder()
 			r := httptest.NewRequest(http.MethodGet, "/yearly-figures"+tt.queryParam, nil)
@@ -336,6 +377,7 @@ func TestYearlyFigures(t *testing.T) {
 			app.yearlyFigures(rr, r)
 
 			assert.Equal(t, http.StatusOK, rr.Code)
+			assert.Equal(t, "Yearly "+tt.wantYear, rr.Body.String())
 		})
 	}
 }
@@ -526,9 +568,35 @@ func TestSwimsMore(t *testing.T) {
 			htmxRequest: true,
 			setupMock: func(m *testutils.MockSwimModel, t *testing.T) {
 				m.GetPaginatedFunc = func(userId int, limit int, offset int, sort string, direction string) ([]*models.Swim, error) {
+					assert.Equal(t, 0, offset, "negative offset should default to 0")
 					return []*models.Swim{
 						{Date: time.Now(), DistanceM: 1000, Assessment: 2},
 					}, nil
+				}
+			},
+			expectStatus: http.StatusOK,
+		},
+		{
+			name:        "negative offset on full page never gives a negative limit",
+			requestURL:  "/swims/more?offset=-100",
+			htmxRequest: false,
+			setupMock: func(m *testutils.MockSwimModel, t *testing.T) {
+				m.GetPaginatedFunc = func(userId int, limit int, offset int, sort string, direction string) ([]*models.Swim, error) {
+					assert.Equal(t, itemsPerPage, limit)
+					assert.Equal(t, 0, offset)
+					return []*models.Swim{}, nil
+				}
+			},
+			expectStatus: http.StatusOK,
+		},
+		{
+			name:        "huge offset is capped",
+			requestURL:  "/swims/more?offset=999999999",
+			htmxRequest: true,
+			setupMock: func(m *testutils.MockSwimModel, t *testing.T) {
+				m.GetPaginatedFunc = func(userId int, limit int, offset int, sort string, direction string) ([]*models.Swim, error) {
+					assert.Equal(t, maxOffset, offset)
+					return []*models.Swim{}, nil
 				}
 			},
 			expectStatus: http.StatusOK,
@@ -662,7 +730,7 @@ func TestStoreSwim(t *testing.T) {
 				"assessment": []string{"2"},
 			},
 			setupMock:      func(m *testutils.MockSwimModel) {},
-			expectedStatus: http.StatusBadRequest,
+			expectedStatus: http.StatusUnprocessableEntity,
 		},
 		{
 			name: "invalid distance",
@@ -672,7 +740,7 @@ func TestStoreSwim(t *testing.T) {
 				"assessment": []string{"2"},
 			},
 			setupMock:      func(m *testutils.MockSwimModel) {},
-			expectedStatus: http.StatusBadRequest,
+			expectedStatus: http.StatusUnprocessableEntity,
 		},
 		{
 			name: "invalid assessment",
@@ -682,7 +750,7 @@ func TestStoreSwim(t *testing.T) {
 				"assessment": []string{"invalid"},
 			},
 			setupMock:      func(m *testutils.MockSwimModel) {},
-			expectedStatus: http.StatusBadRequest,
+			expectedStatus: http.StatusUnprocessableEntity,
 		},
 		{
 			name: "database error on insert",
@@ -706,7 +774,7 @@ func TestStoreSwim(t *testing.T) {
 				"assessment": []string{"2"},
 			},
 			setupMock:      func(m *testutils.MockSwimModel) {},
-			expectedStatus: http.StatusBadRequest,
+			expectedStatus: http.StatusUnprocessableEntity,
 		},
 		{
 			name: "negative distance",
@@ -716,7 +784,7 @@ func TestStoreSwim(t *testing.T) {
 				"assessment": []string{"2"},
 			},
 			setupMock:      func(m *testutils.MockSwimModel) {},
-			expectedStatus: http.StatusBadRequest,
+			expectedStatus: http.StatusUnprocessableEntity,
 		},
 		{
 			name: "negative assessment",
@@ -726,7 +794,7 @@ func TestStoreSwim(t *testing.T) {
 				"assessment": []string{"-1"},
 			},
 			setupMock:      func(m *testutils.MockSwimModel) {},
-			expectedStatus: http.StatusBadRequest,
+			expectedStatus: http.StatusUnprocessableEntity,
 		},
 		{
 			name: "assessment too large",
@@ -736,13 +804,14 @@ func TestStoreSwim(t *testing.T) {
 				"assessment": []string{"3"},
 			},
 			setupMock:      func(m *testutils.MockSwimModel) {},
-			expectedStatus: http.StatusBadRequest,
+			expectedStatus: http.StatusUnprocessableEntity,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			app := newTestApplication()
+			app.templateCache["swim-create.tmpl"] = createTestTemplate("base", `{{define "base"}}Create{{end}}`)
 			mockSwims := &testutils.MockSwimModel{}
 			tt.setupMock(mockSwims)
 			app.swims = mockSwims
@@ -897,7 +966,7 @@ func TestUpdateSwim(t *testing.T) {
 				"assessment": []string{"2"},
 			},
 			setupMock:      func(m *testutils.MockSwimModel) {},
-			expectedStatus: http.StatusBadRequest,
+			expectedStatus: http.StatusUnprocessableEntity,
 		},
 		{
 			name:   "update error",
@@ -940,7 +1009,7 @@ func TestUpdateSwim(t *testing.T) {
 				"assessment": []string{"2"},
 			},
 			setupMock:      func(m *testutils.MockSwimModel) {},
-			expectedStatus: http.StatusBadRequest,
+			expectedStatus: http.StatusUnprocessableEntity,
 		},
 		{
 			name:   "invalid assessment format",
@@ -951,7 +1020,7 @@ func TestUpdateSwim(t *testing.T) {
 				"assessment": []string{"invalid"},
 			},
 			setupMock:      func(m *testutils.MockSwimModel) {},
-			expectedStatus: http.StatusBadRequest,
+			expectedStatus: http.StatusUnprocessableEntity,
 		},
 		{
 			name:   "extremely large distance",
@@ -979,7 +1048,7 @@ func TestUpdateSwim(t *testing.T) {
 				"assessment": []string{"2"},
 			},
 			setupMock:      func(m *testutils.MockSwimModel) {},
-			expectedStatus: http.StatusBadRequest,
+			expectedStatus: http.StatusUnprocessableEntity,
 		},
 		{
 			name:   "negative distance",
@@ -990,7 +1059,7 @@ func TestUpdateSwim(t *testing.T) {
 				"assessment": []string{"2"},
 			},
 			setupMock:      func(m *testutils.MockSwimModel) {},
-			expectedStatus: http.StatusBadRequest,
+			expectedStatus: http.StatusUnprocessableEntity,
 		},
 		{
 			name:   "negative assessment",
@@ -1001,7 +1070,7 @@ func TestUpdateSwim(t *testing.T) {
 				"assessment": []string{"-1"},
 			},
 			setupMock:      func(m *testutils.MockSwimModel) {},
-			expectedStatus: http.StatusBadRequest,
+			expectedStatus: http.StatusUnprocessableEntity,
 		},
 		{
 			name:   "assessment too large",
@@ -1012,13 +1081,14 @@ func TestUpdateSwim(t *testing.T) {
 				"assessment": []string{"3"},
 			},
 			setupMock:      func(m *testutils.MockSwimModel) {},
-			expectedStatus: http.StatusBadRequest,
+			expectedStatus: http.StatusUnprocessableEntity,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			app := newTestApplication()
+			app.templateCache["swim-edit.tmpl"] = createTestTemplate("base", `{{define "base"}}Edit{{end}}`)
 
 			mockSwims := &testutils.MockSwimModel{}
 			tt.setupMock(mockSwims)
@@ -1178,4 +1248,24 @@ func TestDeleteSwim(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestYearlyFiguresSummaryError(t *testing.T) {
+	app := newTestApplication()
+	app.swims = &testutils.MockSwimModel{
+		SummarizeFunc: func(userId int) (*models.SwimSummary, error) {
+			return nil, errors.New("database error")
+		},
+	}
+	app.templateCache["yearly-figures.tmpl"] = createTestTemplate("base", `{{define "base"}}Yearly{{end}}`)
+
+	rr := httptest.NewRecorder()
+	r := httptest.NewRequest(http.MethodGet, "/yearly-figures", nil)
+	ctx, _ := app.sessionManager.Load(r.Context(), "")
+	app.sessionManager.Put(ctx, "authenticatedUserID", 1)
+	r = r.WithContext(ctx)
+
+	app.yearlyFigures(rr, r)
+
+	assert.Equal(t, http.StatusInternalServerError, rr.Code)
 }

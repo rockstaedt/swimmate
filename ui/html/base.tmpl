@@ -12,6 +12,8 @@
         <meta name="apple-mobile-web-app-capable" content="yes">
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 
+        <meta name="htmx-config" content='{"scrollIntoViewOnBoost": false, "includeIndicatorStyles": false, "allowEval": false}'>
+
         <link rel='stylesheet' href='/static/css/main.css'>
 
         <link rel="icon" type="image/x-icon" href="/static/img/favicon.ico">
@@ -20,35 +22,26 @@
         <link rel="icon" type="image/png" sizes="16x16" href="/static/img/favicon-16x16.png">
         <link rel="manifest" href="/static/img/site.webmanifest">
 
-        <link rel="preconnect" href="https://fonts.googleapis.com">
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@100;400&display=swap"
-              rel="stylesheet">
+        <link rel="stylesheet" href="/static/vendor/barlow-condensed/barlow-condensed.css">
+        <link rel="stylesheet" href="/static/vendor/fontawesome/css/fontawesome.css">
 
-        <script src="https://kit.fontawesome.com/5a7b8770d3.js" crossorigin="anonymous"></script>
         <script src="/static/js/htmx.min.js" type="text/javascript" defer></script>
-        <script>
-            document.addEventListener("DOMContentLoaded", function () {
-                if (window.htmx) {
-                    htmx.config.scrollIntoViewOnBoost = false;
-                }
-            });
-        </script>
+        <script src="/static/js/app.js" defer></script>
     </head>
     <body hx-boost="true" hx-target="body" hx-push-url="true" hx-swap="innerHTML scroll:top">
     <header>
         <a href="/"><h1>SwimMate</h1></a>
-        <i class="fas fa-tint nav-icon"></i>
+        <i aria-hidden="true" class="fas fa-tint nav-icon"></i>
         <div class="nav-items">
             {{ if .IsAuthenticated}}
-                <a href="/"><i class="fas fa-chevron-right"></i>Home</a>
-                <a href="/swims"><i class="fas fa-chevron-right"></i>Swims</a>
-                <a href="/yearly-figures"><i class="fas fa-chevron-right"></i>Yearly Statistics</a>
-                <a href="/about"><i class="fas fa-chevron-right"></i>About</a>
-                <a hx-post="/logout"><i class="fas fa-chevron-right"></i>Logout</a>
+                <a href="/"><i aria-hidden="true" class="fas fa-chevron-right"></i>Home</a>
+                <a href="/swims"><i aria-hidden="true" class="fas fa-chevron-right"></i>Swims</a>
+                <a href="/yearly-figures"><i aria-hidden="true" class="fas fa-chevron-right"></i>Yearly Statistics</a>
+                <a href="/about"><i aria-hidden="true" class="fas fa-chevron-right"></i>About</a>
+                <a hx-post="/logout"><i aria-hidden="true" class="fas fa-chevron-right"></i>Logout</a>
             {{ else }}
-                <a href="/login"><i class="fas fa-chevron-right"></i>Login</a>
-                <a href="/about"><i class="fas fa-chevron-right"></i>About</a>
+                <a href="/login"><i aria-hidden="true" class="fas fa-chevron-right"></i>Login</a>
+                <a href="/about"><i aria-hidden="true" class="fas fa-chevron-right"></i>About</a>
             {{ end }}
         </div>
     </header>
@@ -60,68 +53,6 @@
         {{end}}
         {{template "main" .}}
     </main>
-    <script>
-        function setupNavigationDropdown() {
-            const navIcon = document.querySelector('.nav-icon');
-            const dropdown = document.querySelector('.nav-items');
-
-            if (!(navIcon && dropdown)) {
-                return;
-            }
-
-            if (window._navToggleHandler && window._navToggleElement) {
-                window._navToggleElement.removeEventListener('click', window._navToggleHandler);
-            }
-
-            window._navToggleHandler = function (event) {
-                event.stopPropagation();
-                this.classList.toggle('spin');
-                const isHidden = dropdown.style.display === 'none' || dropdown.style.display === '';
-                dropdown.style.display = isHidden ? 'block' : 'none';
-            };
-
-            navIcon.addEventListener('click', window._navToggleHandler);
-            window._navToggleElement = navIcon;
-
-            if (window._navClickOutsideHandler) {
-                document.removeEventListener('click', window._navClickOutsideHandler);
-            }
-
-            window._navClickOutsideHandler = function (event) {
-                if (!dropdown.contains(event.target) && !navIcon.contains(event.target)) {
-                    dropdown.style.display = 'none';
-                    navIcon.classList.remove('spin');
-                }
-            };
-
-            document.addEventListener('click', window._navClickOutsideHandler);
-        }
-
-        setupNavigationDropdown();
-
-        if (!window._navReinitAttached) {
-            document.body.addEventListener('htmx:afterSwap', function () {
-                setupNavigationDropdown();
-            });
-            window._navReinitAttached = true;
-        }
-
-        window.setTimeout(function () {
-            let flash = document.querySelector('.flash');
-            if (flash) {
-                flash.style.animationName = 'fadeOut';
-                flash.style.animationDuration = '2s';
-                flash.style.animationFillMode = 'forwards';
-
-                let flashText = flash.querySelector('span');
-                flashText.style.maxHeight = '0';
-
-                flash.addEventListener('animationend', function () {
-                    flash.parentElement.remove();
-                });
-            }
-        }, 2000);
-    </script>
     </body>
     </html>
 {{end}}

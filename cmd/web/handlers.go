@@ -14,6 +14,7 @@ import (
 
 const (
 	itemsPerPage  = 20
+	maxOffset     = 10000
 	swimsTemplate = "swims.tmpl"
 )
 
@@ -26,9 +27,14 @@ type swimsPageData struct {
 }
 
 type editSwimPageData struct {
-	Swim      *models.Swim
+	SwimID    int
+	Form      swimForm
 	Sort      string
 	Direction string
+}
+
+type createSwimPageData struct {
+	Form swimForm
 }
 
 type loadMoreData struct {
@@ -40,11 +46,18 @@ type loadMoreData struct {
 func (app *application) home(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" {
 		app.notFound(w)
+		return
 	}
 
 	userId := app.sessionManager.GetInt(r.Context(), "authenticatedUserID")
 
-	app.render(w, r, http.StatusOK, "home.tmpl", app.newTemplateData(r, app.swims.Summarize(userId)))
+	summary, err := app.swims.Summarize(userId)
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+
+	app.render(w, r, http.StatusOK, "home.tmpl", app.newTemplateData(r, summary))
 }
 
 func (app *application) login(w http.ResponseWriter, r *http.Request) {
@@ -59,9 +72,19 @@ func (app *application) authenticate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	ip := clientIP(r)
+	if app.loginLimiter.Blocked(ip) {
+		app.logger.Warn("login blocked after too many failed attempts", "ip", ip)
+		app.sessionManager.Put(r.Context(), "flashText", "Too many failed login attempts. Please try again later.")
+		app.sessionManager.Put(r.Context(), "flashType", "flash-error")
+		app.render(w, r, http.StatusTooManyRequests, "login.tmpl", app.newTemplateData(r, nil))
+		return
+	}
+
 	id, err := app.users.Authenticate(r.PostForm.Get("username"), r.PostForm.Get("password"))
 	if err != nil {
 		if errors.Is(err, models.ErrInvalidCredentials) {
+			app.loginLimiter.Fail(ip)
 			app.sessionManager.Put(r.Context(), "flashText", "Invalid credentials.")
 			app.sessionManager.Put(r.Context(), "flashType", "flash-error")
 			app.render(w, r, http.StatusOK, "login.tmpl", app.newTemplateData(r, nil))
@@ -71,6 +94,8 @@ func (app *application) authenticate(w http.ResponseWriter, r *http.Request) {
 		app.serverError(w, r, err)
 		return
 	}
+
+	app.loginLimiter.Reset(ip)
 
 	err = app.sessionManager.RenewToken(r.Context())
 	if err != nil {
@@ -98,12 +123,13 @@ func (app *application) logout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (app *application) yearlyFigures(w http.ResponseWriter, r *http.Request) {
-	year := time.Now().Year()
-	if r.URL.Query().Has("year") {
-		year, _ = strconv.Atoi(r.URL.Query().Get("year"))
-	}
+	year := parseYear(r.URL.Query().Get("year"), time.Now().Year())
 
-	summary := app.swims.Summarize(app.sessionManager.GetInt(r.Context(), "authenticatedUserID"))
+	summary, err := app.swims.Summarize(app.sessionManager.GetInt(r.Context(), "authenticatedUserID"))
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
 	data := struct {
 		Summary *models.SwimSummary
 		Year    int
@@ -117,7 +143,11 @@ func (app *application) about(w http.ResponseWriter, r *http.Request) {
 }
 
 func (app *application) createSwim(w http.ResponseWriter, r *http.Request) {
-	app.render(w, r, http.StatusOK, "swim-create.tmpl", app.newTemplateData(r, nil))
+	data := createSwimPageData{Form: swimForm{
+		Date:       time.Now().Format(dateLayout),
+		Assessment: "1",
+	}}
+	app.render(w, r, http.StatusOK, "swim-create.tmpl", app.newTemplateData(r, data))
 }
 
 func (app *application) editSwim(w http.ResponseWriter, r *http.Request) {
@@ -141,7 +171,12 @@ func (app *application) editSwim(w http.ResponseWriter, r *http.Request) {
 
 	sort, direction := parseSwimSort(r)
 	data := editSwimPageData{
-		Swim:      swim,
+		SwimID: swim.Id,
+		Form: swimForm{
+			Date:       swim.Date.Format(dateLayout),
+			DistanceM:  strconv.Itoa(swim.DistanceM),
+			Assessment: strconv.Itoa(swim.Assessment),
+		},
 		Sort:      sort,
 		Direction: direction,
 	}
@@ -174,10 +209,7 @@ func (app *application) swimsMore(w http.ResponseWriter, r *http.Request) {
 	userId := app.sessionManager.GetInt(r.Context(), "authenticatedUserID")
 	sort, direction := parseSwimSort(r)
 
-	offset, err := strconv.Atoi(r.URL.Query().Get("offset"))
-	if err != nil {
-		offset = 0
-	}
+	offset := parseOffset(r.URL.Query().Get("offset"))
 
 	// Check if this is an HTMX request
 	if r.Header.Get("HX-Request") == "true" {
@@ -222,44 +254,19 @@ func (app *application) swimsMore(w http.ResponseWriter, r *http.Request) {
 func (app *application) storeSwim(w http.ResponseWriter, r *http.Request) {
 	err := r.ParseForm()
 	if err != nil {
-		app.logger.Error(err.Error())
 		app.clientError(w, http.StatusBadRequest)
 		return
 	}
 
-	date, err := time.Parse("2006-01-02", r.PostForm.Get("date"))
-	if err != nil {
-		app.logger.Error(err.Error())
-		app.clientError(w, http.StatusBadRequest)
-		return
-	}
-
-	distanceM, err := strconv.Atoi(r.PostForm.Get("distance_m"))
-	if err != nil {
-		app.logger.Error(err.Error())
-		app.clientError(w, http.StatusBadRequest)
-		return
-	}
-	if distanceM <= 0 {
-		app.logger.Error("invalid distance value")
-		app.clientError(w, http.StatusBadRequest)
-		return
-	}
-
-	assessment, err := strconv.Atoi(r.PostForm.Get("assessment"))
-	if err != nil {
-		app.logger.Error(err.Error())
-		app.clientError(w, http.StatusBadRequest)
-		return
-	}
-	if assessment < 0 || assessment > 2 {
-		app.logger.Error("invalid assessment value")
-		app.clientError(w, http.StatusBadRequest)
+	form, input := parseSwimForm(r.PostForm)
+	if !form.Valid() {
+		app.render(w, r, http.StatusUnprocessableEntity, "swim-create.tmpl",
+			app.newTemplateData(r, createSwimPageData{Form: form}))
 		return
 	}
 
 	userId := app.sessionManager.GetInt(r.Context(), "authenticatedUserID")
-	err = app.swims.Insert(date, distanceM, assessment, userId)
+	err = app.swims.Insert(input.Date, input.DistanceM, input.Assessment, userId)
 	if err != nil {
 		app.serverError(w, r, err)
 		return
@@ -280,38 +287,6 @@ func (app *application) updateSwim(w http.ResponseWriter, r *http.Request) {
 
 	err = r.ParseForm()
 	if err != nil {
-		app.logger.Error(err.Error())
-		app.clientError(w, http.StatusBadRequest)
-		return
-	}
-
-	date, err := time.Parse("2006-01-02", r.PostForm.Get("date"))
-	if err != nil {
-		app.logger.Error(err.Error())
-		app.clientError(w, http.StatusBadRequest)
-		return
-	}
-
-	distanceM, err := strconv.Atoi(r.PostForm.Get("distance_m"))
-	if err != nil {
-		app.logger.Error(err.Error())
-		app.clientError(w, http.StatusBadRequest)
-		return
-	}
-	if distanceM <= 0 {
-		app.logger.Error("invalid distance value")
-		app.clientError(w, http.StatusBadRequest)
-		return
-	}
-
-	assessment, err := strconv.Atoi(r.PostForm.Get("assessment"))
-	if err != nil {
-		app.logger.Error(err.Error())
-		app.clientError(w, http.StatusBadRequest)
-		return
-	}
-	if assessment < 0 || assessment > 2 {
-		app.logger.Error("invalid assessment value")
 		app.clientError(w, http.StatusBadRequest)
 		return
 	}
@@ -319,8 +294,15 @@ func (app *application) updateSwim(w http.ResponseWriter, r *http.Request) {
 	sort := normalizeSwimSortValue(r.PostForm.Get("sort"))
 	direction := normalizeSortDirectionValue(r.PostForm.Get("direction"))
 
+	form, input := parseSwimForm(r.PostForm)
+	if !form.Valid() {
+		data := editSwimPageData{SwimID: swimID, Form: form, Sort: sort, Direction: direction}
+		app.render(w, r, http.StatusUnprocessableEntity, "swim-edit.tmpl", app.newTemplateData(r, data))
+		return
+	}
+
 	userId := app.sessionManager.GetInt(r.Context(), "authenticatedUserID")
-	err = app.swims.Update(swimID, userId, date, distanceM, assessment)
+	err = app.swims.Update(swimID, userId, input.Date, input.DistanceM, input.Assessment)
 	if err != nil {
 		if errors.Is(err, models.ErrNoRecord) {
 			app.notFound(w)
@@ -370,6 +352,26 @@ func (app *application) deleteSwim(w http.ResponseWriter, r *http.Request) {
 	values.Set("direction", direction)
 
 	http.Redirect(w, r, "/swims?"+values.Encode(), http.StatusSeeOther)
+}
+
+// parseYear returns the year from a query value, or fallback if the
+// value is missing or not a plausible year.
+func parseYear(value string, fallback int) int {
+	year, err := strconv.Atoi(value)
+	if err != nil || year < 1 || year > 9999 {
+		return fallback
+	}
+	return year
+}
+
+// parseOffset returns the pagination offset from a query value,
+// limited to the range [0, maxOffset].
+func parseOffset(value string) int {
+	offset, err := strconv.Atoi(value)
+	if err != nil || offset < 0 {
+		return 0
+	}
+	return min(offset, maxOffset)
 }
 
 func parseSwimSort(r *http.Request) (string, string) {
