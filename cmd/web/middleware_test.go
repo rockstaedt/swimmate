@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -327,4 +329,34 @@ func TestRecoverPanicWithConnectionClose(t *testing.T) {
 	// Verify Connection: close header is set
 	assert.Equal(t, "close", rr.Header().Get("Connection"))
 	assert.Equal(t, http.StatusInternalServerError, rr.Code)
+}
+
+func TestLogRequestLevels(t *testing.T) {
+	tests := []struct {
+		name      string
+		uri       string
+		wantLevel string
+	}{
+		{"page request logs at info", "/swims", "level=INFO"},
+		{"static file logs at debug", "/static/css/main.css", "level=DEBUG"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			app := &application{
+				logger: slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})),
+			}
+
+			handler := app.logRequest(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+			r := httptest.NewRequest(http.MethodGet, tt.uri, nil)
+			r.RemoteAddr = "127.0.0.1:5000"
+			r.Header.Set("X-Forwarded-For", "198.51.100.7")
+
+			handler.ServeHTTP(httptest.NewRecorder(), r)
+
+			assert.Contains(t, buf.String(), tt.wantLevel)
+			assert.Contains(t, buf.String(), "ip=198.51.100.7")
+		})
+	}
 }
