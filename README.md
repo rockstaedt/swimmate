@@ -21,7 +21,7 @@ are expected.
 
 ## Technology Stack
 
-- **Language:** Go 1.25
+- **Language:** Go 1.26
 - **Web:** `httprouter` for routing with `alice` middleware chains
 - **Database:** PostgreSQL via `lib/pq`, accessed with raw SQL
 - **Sessions:** `scs/v2` with PostgreSQL store
@@ -42,7 +42,7 @@ remote         # Production deployment scripts (Caddy, systemd, etc.)
 
 ### Prerequisites
 
-- Go 1.25 or newer
+- Go 1.26 or newer
 - Docker & Docker Compose (recommended for local Postgres)
 - Make sure `golangci-lint` is installed if you plan to lint locally
 

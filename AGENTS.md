@@ -9,7 +9,7 @@ architecture with PostgreSQL for data persistence.
 
 **Technology Stack:**
 
-- Backend: Go 1.25
+- Backend: Go 1.26
 - Web Framework: `httprouter` for routing, `alice` for middleware chaining
 - Database: PostgreSQL with `lib/pq` driver
 - Session Management: `scs/v2` with PostgreSQL store
