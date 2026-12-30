@@ -13,10 +13,10 @@
             <td>{{$swim.DistanceM | numberFormat}} m</td>
             <td>
                 {{range $i := seq (add $swim.Assessment 1)}}
-                    <i class="fas fa-star"></i>
+                    <i aria-hidden="true" class="fas fa-star"></i>
                 {{end}}
                 {{range $i := seq (emptyStars $swim.Assessment)}}
-                    <i class="far fa-star"></i>
+                    <i aria-hidden="true" class="far fa-star"></i>
                 {{end}}
             </td>
         </tr>
