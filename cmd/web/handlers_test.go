@@ -729,7 +729,7 @@ func TestStoreSwim(t *testing.T) {
 				"assessment": []string{"2"},
 			},
 			setupMock:      func(m *testutils.MockSwimModel) {},
-			expectedStatus: http.StatusBadRequest,
+			expectedStatus: http.StatusUnprocessableEntity,
 		},
 		{
 			name: "invalid distance",
@@ -739,7 +739,7 @@ func TestStoreSwim(t *testing.T) {
 				"assessment": []string{"2"},
 			},
 			setupMock:      func(m *testutils.MockSwimModel) {},
-			expectedStatus: http.StatusBadRequest,
+			expectedStatus: http.StatusUnprocessableEntity,
 		},
 		{
 			name: "invalid assessment",
@@ -749,7 +749,7 @@ func TestStoreSwim(t *testing.T) {
 				"assessment": []string{"invalid"},
 			},
 			setupMock:      func(m *testutils.MockSwimModel) {},
-			expectedStatus: http.StatusBadRequest,
+			expectedStatus: http.StatusUnprocessableEntity,
 		},
 		{
 			name: "database error on insert",
@@ -773,7 +773,7 @@ func TestStoreSwim(t *testing.T) {
 				"assessment": []string{"2"},
 			},
 			setupMock:      func(m *testutils.MockSwimModel) {},
-			expectedStatus: http.StatusBadRequest,
+			expectedStatus: http.StatusUnprocessableEntity,
 		},
 		{
 			name: "negative distance",
@@ -783,7 +783,7 @@ func TestStoreSwim(t *testing.T) {
 				"assessment": []string{"2"},
 			},
 			setupMock:      func(m *testutils.MockSwimModel) {},
-			expectedStatus: http.StatusBadRequest,
+			expectedStatus: http.StatusUnprocessableEntity,
 		},
 		{
 			name: "negative assessment",
@@ -793,7 +793,7 @@ func TestStoreSwim(t *testing.T) {
 				"assessment": []string{"-1"},
 			},
 			setupMock:      func(m *testutils.MockSwimModel) {},
-			expectedStatus: http.StatusBadRequest,
+			expectedStatus: http.StatusUnprocessableEntity,
 		},
 		{
 			name: "assessment too large",
@@ -803,13 +803,14 @@ func TestStoreSwim(t *testing.T) {
 				"assessment": []string{"3"},
 			},
 			setupMock:      func(m *testutils.MockSwimModel) {},
-			expectedStatus: http.StatusBadRequest,
+			expectedStatus: http.StatusUnprocessableEntity,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			app := newTestApplication()
+			app.templateCache["swim-create.tmpl"] = createTestTemplate("base", `{{define "base"}}Create{{end}}`)
 			mockSwims := &testutils.MockSwimModel{}
 			tt.setupMock(mockSwims)
 			app.swims = mockSwims
@@ -964,7 +965,7 @@ func TestUpdateSwim(t *testing.T) {
 				"assessment": []string{"2"},
 			},
 			setupMock:      func(m *testutils.MockSwimModel) {},
-			expectedStatus: http.StatusBadRequest,
+			expectedStatus: http.StatusUnprocessableEntity,
 		},
 		{
 			name:   "update error",
@@ -1007,7 +1008,7 @@ func TestUpdateSwim(t *testing.T) {
 				"assessment": []string{"2"},
 			},
 			setupMock:      func(m *testutils.MockSwimModel) {},
-			expectedStatus: http.StatusBadRequest,
+			expectedStatus: http.StatusUnprocessableEntity,
 		},
 		{
 			name:   "invalid assessment format",
@@ -1018,7 +1019,7 @@ func TestUpdateSwim(t *testing.T) {
 				"assessment": []string{"invalid"},
 			},
 			setupMock:      func(m *testutils.MockSwimModel) {},
-			expectedStatus: http.StatusBadRequest,
+			expectedStatus: http.StatusUnprocessableEntity,
 		},
 		{
 			name:   "extremely large distance",
@@ -1046,7 +1047,7 @@ func TestUpdateSwim(t *testing.T) {
 				"assessment": []string{"2"},
 			},
 			setupMock:      func(m *testutils.MockSwimModel) {},
-			expectedStatus: http.StatusBadRequest,
+			expectedStatus: http.StatusUnprocessableEntity,
 		},
 		{
 			name:   "negative distance",
@@ -1057,7 +1058,7 @@ func TestUpdateSwim(t *testing.T) {
 				"assessment": []string{"2"},
 			},
 			setupMock:      func(m *testutils.MockSwimModel) {},
-			expectedStatus: http.StatusBadRequest,
+			expectedStatus: http.StatusUnprocessableEntity,
 		},
 		{
 			name:   "negative assessment",
@@ -1068,7 +1069,7 @@ func TestUpdateSwim(t *testing.T) {
 				"assessment": []string{"-1"},
 			},
 			setupMock:      func(m *testutils.MockSwimModel) {},
-			expectedStatus: http.StatusBadRequest,
+			expectedStatus: http.StatusUnprocessableEntity,
 		},
 		{
 			name:   "assessment too large",
@@ -1079,13 +1080,14 @@ func TestUpdateSwim(t *testing.T) {
 				"assessment": []string{"3"},
 			},
 			setupMock:      func(m *testutils.MockSwimModel) {},
-			expectedStatus: http.StatusBadRequest,
+			expectedStatus: http.StatusUnprocessableEntity,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			app := newTestApplication()
+			app.templateCache["swim-edit.tmpl"] = createTestTemplate("base", `{{define "base"}}Edit{{end}}`)
 
 			mockSwims := &testutils.MockSwimModel{}
 			tt.setupMock(mockSwims)

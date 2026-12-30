@@ -27,9 +27,14 @@ type swimsPageData struct {
 }
 
 type editSwimPageData struct {
-	Swim      *models.Swim
+	SwimID    int
+	Form      swimForm
 	Sort      string
 	Direction string
+}
+
+type createSwimPageData struct {
+	Form swimForm
 }
 
 type loadMoreData struct {
@@ -126,7 +131,11 @@ func (app *application) about(w http.ResponseWriter, r *http.Request) {
 }
 
 func (app *application) createSwim(w http.ResponseWriter, r *http.Request) {
-	app.render(w, r, http.StatusOK, "swim-create.tmpl", app.newTemplateData(r, nil))
+	data := createSwimPageData{Form: swimForm{
+		Date:       time.Now().Format(dateLayout),
+		Assessment: "1",
+	}}
+	app.render(w, r, http.StatusOK, "swim-create.tmpl", app.newTemplateData(r, data))
 }
 
 func (app *application) editSwim(w http.ResponseWriter, r *http.Request) {
@@ -150,7 +159,12 @@ func (app *application) editSwim(w http.ResponseWriter, r *http.Request) {
 
 	sort, direction := parseSwimSort(r)
 	data := editSwimPageData{
-		Swim:      swim,
+		SwimID: swim.Id,
+		Form: swimForm{
+			Date:       swim.Date.Format(dateLayout),
+			DistanceM:  strconv.Itoa(swim.DistanceM),
+			Assessment: strconv.Itoa(swim.Assessment),
+		},
 		Sort:      sort,
 		Direction: direction,
 	}
@@ -228,44 +242,19 @@ func (app *application) swimsMore(w http.ResponseWriter, r *http.Request) {
 func (app *application) storeSwim(w http.ResponseWriter, r *http.Request) {
 	err := r.ParseForm()
 	if err != nil {
-		app.logger.Error(err.Error())
 		app.clientError(w, http.StatusBadRequest)
 		return
 	}
 
-	date, err := time.Parse("2006-01-02", r.PostForm.Get("date"))
-	if err != nil {
-		app.logger.Error(err.Error())
-		app.clientError(w, http.StatusBadRequest)
-		return
-	}
-
-	distanceM, err := strconv.Atoi(r.PostForm.Get("distance_m"))
-	if err != nil {
-		app.logger.Error(err.Error())
-		app.clientError(w, http.StatusBadRequest)
-		return
-	}
-	if distanceM <= 0 {
-		app.logger.Error("invalid distance value")
-		app.clientError(w, http.StatusBadRequest)
-		return
-	}
-
-	assessment, err := strconv.Atoi(r.PostForm.Get("assessment"))
-	if err != nil {
-		app.logger.Error(err.Error())
-		app.clientError(w, http.StatusBadRequest)
-		return
-	}
-	if assessment < 0 || assessment > 2 {
-		app.logger.Error("invalid assessment value")
-		app.clientError(w, http.StatusBadRequest)
+	form, input := parseSwimForm(r.PostForm)
+	if !form.Valid() {
+		app.render(w, r, http.StatusUnprocessableEntity, "swim-create.tmpl",
+			app.newTemplateData(r, createSwimPageData{Form: form}))
 		return
 	}
 
 	userId := app.sessionManager.GetInt(r.Context(), "authenticatedUserID")
-	err = app.swims.Insert(date, distanceM, assessment, userId)
+	err = app.swims.Insert(input.Date, input.DistanceM, input.Assessment, userId)
 	if err != nil {
 		app.serverError(w, r, err)
 		return
@@ -286,38 +275,6 @@ func (app *application) updateSwim(w http.ResponseWriter, r *http.Request) {
 
 	err = r.ParseForm()
 	if err != nil {
-		app.logger.Error(err.Error())
-		app.clientError(w, http.StatusBadRequest)
-		return
-	}
-
-	date, err := time.Parse("2006-01-02", r.PostForm.Get("date"))
-	if err != nil {
-		app.logger.Error(err.Error())
-		app.clientError(w, http.StatusBadRequest)
-		return
-	}
-
-	distanceM, err := strconv.Atoi(r.PostForm.Get("distance_m"))
-	if err != nil {
-		app.logger.Error(err.Error())
-		app.clientError(w, http.StatusBadRequest)
-		return
-	}
-	if distanceM <= 0 {
-		app.logger.Error("invalid distance value")
-		app.clientError(w, http.StatusBadRequest)
-		return
-	}
-
-	assessment, err := strconv.Atoi(r.PostForm.Get("assessment"))
-	if err != nil {
-		app.logger.Error(err.Error())
-		app.clientError(w, http.StatusBadRequest)
-		return
-	}
-	if assessment < 0 || assessment > 2 {
-		app.logger.Error("invalid assessment value")
 		app.clientError(w, http.StatusBadRequest)
 		return
 	}
@@ -325,8 +282,15 @@ func (app *application) updateSwim(w http.ResponseWriter, r *http.Request) {
 	sort := normalizeSwimSortValue(r.PostForm.Get("sort"))
 	direction := normalizeSortDirectionValue(r.PostForm.Get("direction"))
 
+	form, input := parseSwimForm(r.PostForm)
+	if !form.Valid() {
+		data := editSwimPageData{SwimID: swimID, Form: form, Sort: sort, Direction: direction}
+		app.render(w, r, http.StatusUnprocessableEntity, "swim-edit.tmpl", app.newTemplateData(r, data))
+		return
+	}
+
 	userId := app.sessionManager.GetInt(r.Context(), "authenticatedUserID")
-	err = app.swims.Update(swimID, userId, date, distanceM, assessment)
+	err = app.swims.Update(swimID, userId, input.Date, input.DistanceM, input.Assessment)
 	if err != nil {
 		if errors.Is(err, models.ErrNoRecord) {
 			app.notFound(w)

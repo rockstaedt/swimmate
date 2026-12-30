@@ -265,7 +265,7 @@ func TestRoutes_HTTPMethodEnforcement(t *testing.T) {
 			method:          http.MethodPost,
 			path:            "/swim",
 			authenticated:   true,
-			expectedStatus:  http.StatusBadRequest,
+			expectedStatus:  http.StatusUnprocessableEntity,
 			shouldBeAllowed: true,
 		},
 		{
@@ -289,7 +289,7 @@ func TestRoutes_HTTPMethodEnforcement(t *testing.T) {
 			method:          http.MethodPost,
 			path:            "/swims/edit/1",
 			authenticated:   true,
-			expectedStatus:  http.StatusBadRequest,
+			expectedStatus:  http.StatusUnprocessableEntity,
 			shouldBeAllowed: true,
 		},
 		{
@@ -297,7 +297,7 @@ func TestRoutes_HTTPMethodEnforcement(t *testing.T) {
 			method:          http.MethodPut,
 			path:            "/swims/edit/1",
 			authenticated:   true,
-			expectedStatus:  http.StatusBadRequest,
+			expectedStatus:  http.StatusUnprocessableEntity,
 			shouldBeAllowed: true,
 		},
 		{
