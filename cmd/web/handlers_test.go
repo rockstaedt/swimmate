@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -291,15 +292,37 @@ func TestLogout(t *testing.T) {
 	}
 }
 
+func TestParseYear(t *testing.T) {
+	tests := []struct {
+		value string
+		want  int
+	}{
+		{"", 2026},
+		{"2023", 2023},
+		{"abc", 2026},
+		{"0", 2026},
+		{"-5", 2026},
+		{"10000", 2026},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.value, func(t *testing.T) {
+			assert.Equal(t, tt.want, parseYear(tt.value, 2026))
+		})
+	}
+}
+
 func TestYearlyFigures(t *testing.T) {
 	tests := []struct {
 		name       string
 		queryParam string
+		wantYear   string
 		setupMock  func(*testutils.MockSwimModel)
 	}{
 		{
 			name:       "current year",
 			queryParam: "",
+			wantYear:   strconv.Itoa(time.Now().Year()),
 			setupMock: func(m *testutils.MockSwimModel) {
 				m.SummarizeFunc = func(userId int) *models.SwimSummary {
 					return &models.SwimSummary{YearMap: make(map[int]models.YearMap)}
@@ -309,11 +332,18 @@ func TestYearlyFigures(t *testing.T) {
 		{
 			name:       "specific year",
 			queryParam: "?year=2023",
+			wantYear:   "2023",
 			setupMock: func(m *testutils.MockSwimModel) {
 				m.SummarizeFunc = func(userId int) *models.SwimSummary {
 					return &models.SwimSummary{YearMap: make(map[int]models.YearMap)}
 				}
 			},
+		},
+		{
+			name:       "invalid year falls back to current year",
+			queryParam: "?year=abc",
+			wantYear:   strconv.Itoa(time.Now().Year()),
+			setupMock:  func(m *testutils.MockSwimModel) {},
 		},
 	}
 
@@ -324,7 +354,7 @@ func TestYearlyFigures(t *testing.T) {
 			tt.setupMock(mockSwims)
 			app.swims = mockSwims
 
-			app.templateCache["yearly-figures.tmpl"] = createTestTemplate("base", `{{define "base"}}Yearly{{end}}`)
+			app.templateCache["yearly-figures.tmpl"] = createTestTemplate("base", `{{define "base"}}Yearly {{.Data.Year}}{{end}}`)
 
 			rr := httptest.NewRecorder()
 			r := httptest.NewRequest(http.MethodGet, "/yearly-figures"+tt.queryParam, nil)
@@ -336,6 +366,7 @@ func TestYearlyFigures(t *testing.T) {
 			app.yearlyFigures(rr, r)
 
 			assert.Equal(t, http.StatusOK, rr.Code)
+			assert.Equal(t, "Yearly "+tt.wantYear, rr.Body.String())
 		})
 	}
 }

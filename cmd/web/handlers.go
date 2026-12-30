@@ -100,10 +100,7 @@ func (app *application) logout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (app *application) yearlyFigures(w http.ResponseWriter, r *http.Request) {
-	year := time.Now().Year()
-	if r.URL.Query().Has("year") {
-		year, _ = strconv.Atoi(r.URL.Query().Get("year"))
-	}
+	year := parseYear(r.URL.Query().Get("year"), time.Now().Year())
 
 	summary := app.swims.Summarize(app.sessionManager.GetInt(r.Context(), "authenticatedUserID"))
 	data := struct {
@@ -369,6 +366,16 @@ func (app *application) deleteSwim(w http.ResponseWriter, r *http.Request) {
 	values.Set("direction", direction)
 
 	http.Redirect(w, r, "/swims?"+values.Encode(), http.StatusSeeOther)
+}
+
+// parseYear returns the year from a query value, or fallback if the
+// value is missing or not a plausible year.
+func parseYear(value string, fallback int) int {
+	year, err := strconv.Atoi(value)
+	if err != nil || year < 1 || year > 9999 {
+		return fallback
+	}
+	return year
 }
 
 // parseOffset returns the pagination offset from a query value,
