@@ -14,6 +14,7 @@ import (
 
 const (
 	itemsPerPage  = 20
+	maxOffset     = 10000
 	swimsTemplate = "swims.tmpl"
 )
 
@@ -175,10 +176,7 @@ func (app *application) swimsMore(w http.ResponseWriter, r *http.Request) {
 	userId := app.sessionManager.GetInt(r.Context(), "authenticatedUserID")
 	sort, direction := parseSwimSort(r)
 
-	offset, err := strconv.Atoi(r.URL.Query().Get("offset"))
-	if err != nil {
-		offset = 0
-	}
+	offset := parseOffset(r.URL.Query().Get("offset"))
 
 	// Check if this is an HTMX request
 	if r.Header.Get("HX-Request") == "true" {
@@ -371,6 +369,16 @@ func (app *application) deleteSwim(w http.ResponseWriter, r *http.Request) {
 	values.Set("direction", direction)
 
 	http.Redirect(w, r, "/swims?"+values.Encode(), http.StatusSeeOther)
+}
+
+// parseOffset returns the pagination offset from a query value,
+// limited to the range [0, maxOffset].
+func parseOffset(value string) int {
+	offset, err := strconv.Atoi(value)
+	if err != nil || offset < 0 {
+		return 0
+	}
+	return min(offset, maxOffset)
 }
 
 func parseSwimSort(r *http.Request) (string, string) {

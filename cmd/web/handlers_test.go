@@ -526,9 +526,35 @@ func TestSwimsMore(t *testing.T) {
 			htmxRequest: true,
 			setupMock: func(m *testutils.MockSwimModel, t *testing.T) {
 				m.GetPaginatedFunc = func(userId int, limit int, offset int, sort string, direction string) ([]*models.Swim, error) {
+					assert.Equal(t, 0, offset, "negative offset should default to 0")
 					return []*models.Swim{
 						{Date: time.Now(), DistanceM: 1000, Assessment: 2},
 					}, nil
+				}
+			},
+			expectStatus: http.StatusOK,
+		},
+		{
+			name:        "negative offset on full page never gives a negative limit",
+			requestURL:  "/swims/more?offset=-100",
+			htmxRequest: false,
+			setupMock: func(m *testutils.MockSwimModel, t *testing.T) {
+				m.GetPaginatedFunc = func(userId int, limit int, offset int, sort string, direction string) ([]*models.Swim, error) {
+					assert.Equal(t, itemsPerPage, limit)
+					assert.Equal(t, 0, offset)
+					return []*models.Swim{}, nil
+				}
+			},
+			expectStatus: http.StatusOK,
+		},
+		{
+			name:        "huge offset is capped",
+			requestURL:  "/swims/more?offset=999999999",
+			htmxRequest: true,
+			setupMock: func(m *testutils.MockSwimModel, t *testing.T) {
+				m.GetPaginatedFunc = func(userId int, limit int, offset int, sort string, direction string) ([]*models.Swim, error) {
+					assert.Equal(t, maxOffset, offset)
+					return []*models.Swim{}, nil
 				}
 			},
 			expectStatus: http.StatusOK,
