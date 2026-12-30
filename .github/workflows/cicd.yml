@@ -93,6 +93,8 @@ jobs:
     name: Release
     needs: preparation
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v3
       - uses: softprops/action-gh-release@v1
@@ -100,7 +102,6 @@ jobs:
           tag_name: ${{ needs.preparation.outputs.version }}
           name: ${{ needs.preparation.outputs.version }}
           generate_release_notes: true
-          token: ${{ secrets.MY_TOKEN }}
 
   deploy:
     name: Deploy
